@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session
 from db import SessionLocal
 from models import Employee
 from schemas import EmployeeCreate, EmployeeResponse
+from fastapi import File, UploadFile
+import boto3, os
+from botocore.exceptions import NoCredentialsError
 
 router = APIRouter()
 
@@ -70,3 +73,23 @@ def delete_employee(emp_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": f"Employee with ID {emp_id} deleted successfully"}
+
+
+@router.post("/upload")
+def upload_file(file: UploadFile = File(...)):
+    s3 = boto3.client(
+        "s3",
+        region_name=os.getenv("AWS_REGION")
+    )
+
+    try:
+        # Upload file to S3 bucket
+        s3.upload_fileobj(file.file, os.getenv("AWS_S3_BUCKET"), file.filename)
+
+        # Generate file URL
+        file_url = f"https://{os.getenv('AWS_S3_BUCKET')}.s3.{os.getenv('AWS_REGION')}.amazonaws.com/{file.filename}"
+
+        return {"message": "Uploaded successfully", "file_url": file_url}
+
+    except NoCredentialsError:
+        return {"error": "AWS credentials not found"}
